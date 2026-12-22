@@ -29,6 +29,7 @@ jobs:
           name: Frameboard-Android
           path: Frameboard-Android.apk
           if-no-files-found: error
+          retention-days: 1
 
   macos:
     runs-on: macos-latest
@@ -53,12 +54,14 @@ jobs:
           name: Frameboard-macOS
           path: Frameboard-macOS.zip
           if-no-files-found: error
+          retention-days: 1
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [android, macos]
     runs-on: ubuntu-latest
     permissions:
+      actions: write
       contents: write
     steps:
       - uses: actions/download-artifact@v8
@@ -75,3 +78,14 @@ jobs:
           else
             gh release create "$GITHUB_REF_NAME" release-assets/* --verify-tag --generate-notes --title "$GITHUB_REF_NAME"
           fi
+      - name: Delete released build artifacts
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          artifact_ids=$(gh api --paginate "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --jq '.artifacts[].id')
+          for artifact_id in $artifact_ids; do
+            gh api --method DELETE "repos/$GH_REPO/actions/artifacts/$artifact_id"
+          done
